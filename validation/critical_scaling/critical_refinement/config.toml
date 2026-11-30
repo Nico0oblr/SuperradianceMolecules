@@ -1,0 +1,31 @@
+# Check the small critical-line offset with smaller tau steps and exact controls.
+[run]
+seed = 20261117
+trajectories = 2000
+bootstrap_replicates = 1000
+sampling_points = 4097
+window_factor = 4.0
+methods = ["ssa", "tau"]
+tau_epsilons = [0.0075, 0.00375]
+ssa_max_n = 262144
+min_expected_events = 20.0
+max_rejections = 20
+max_steps = 100000000
+
+[scan]
+sizes = [65536, 262144, 1048576, 4194304, 16777216]
+
+[[cases]]
+name = "critical_pure_loss"
+boundary = "critical"
+g_xi = 0.0
+
+[[cases]]
+name = "critical_mixed_04"
+boundary = "critical"
+g_xi = 0.4
+
+[[cases]]
+name = "critical_mixed_08"
+boundary = "critical"
+g_xi = 0.8

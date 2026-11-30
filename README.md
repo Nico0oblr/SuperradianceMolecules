@@ -28,7 +28,16 @@ code/
 
 plot_data/                    Generated JLD2 datasets
 data/                         Generated PDF source plots and panels
+validation/                   Simulation checks of the exponent and of the
+                              scaling at criticality (see validation/README.md)
 ```
+
+The folder `validation/` is self-contained. It holds the exact Gillespie and
+tau-leaping exponents compared with finite-size mean field, and the simulations
+on the phase boundaries, with their own Julia environments and plotting
+scripts. These are the data behind the lower two rows of the
+exponent-comparison figure and the figure on scaling at criticality in the
+Supplemental Material.
 
 ## Requirements
 
