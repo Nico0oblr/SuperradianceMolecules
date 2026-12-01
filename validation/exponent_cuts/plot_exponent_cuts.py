@@ -3,7 +3,7 @@
 Usage: python plot_exponent_cuts.py
 
 Top row: adaptive tau-leaping exponents and finite-size mean field over the same
-system sizes (cached_tau_leaping/corrected_cached_exponents.csv).
+system sizes (tau_leaping/exponents.csv).
 Bottom row: exact Gillespie exponents and finite-size mean field over
 N = 4096 to 262144 (exact_gillespie/exponents.csv and config.toml).
 Dashed lines show the analytical large-N exponent, dotted lines the boundary of
@@ -55,14 +55,14 @@ def read(path):
 
 
 def tau_leaping_cuts():
-    rows = read(HERE/"cached_tau_leaping"/"corrected_cached_exponents.csv")
+    rows = read(HERE/"tau_leaping"/"exponents.csv")
     cuts = []
     for k in range(4):
         column = "gbar_gamma" if k < 2 else "g_xi"
-        subset = sorted((r for r in rows if r["panel"] == "abcd"[k]), key=lambda r: float(r[column]))
+        subset = sorted((r for r in rows if r["cut"] == "abcd"[k]), key=lambda r: float(r[column]))
         cuts.append(dict(x=[float(r[column]) for r in subset],
                          beta=[float(r["mc_beta"]) for r in subset],
-                         mean_field=[float(r["corrected_mf_beta"]) for r in subset],
+                         mean_field=[float(r["finite_size_mf_beta"]) for r in subset],
                          g_xi=float(subset[0]["g_xi"]), gbar=float(subset[0]["gbar_gamma"])))
     return cuts
 

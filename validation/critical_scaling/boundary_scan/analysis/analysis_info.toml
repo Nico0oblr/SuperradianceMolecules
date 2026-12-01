@@ -1,0 +1,14 @@
+eta_upper = "slope of log(C/N) against log(log N); target 1/2"
+points_read = 126
+window = "span1 adjacent sizes; span2 every second size; span3 every third size"
+analysis_sha256 = "15568194058575e205dec1debd5759486a106d770ab0c51951b901dc989e97dd"
+rows = 282
+bootstrap = "Independent point bootstrap streams paired by replicate index; shared endpoints retain covariance"
+eta_critical = "slope of log(C/N^2/(log(log N))) against log(log N); target -1"
+
+[source]
+manifest_sha256 = "74c752db6aac2a162d14b231bff495702c14a806fb6258e7a778f9fec92b1b85"
+config_sha256 = "4ccd019dd30d9dc2c75f659848d2cedf7d69e77fab89d191e614d9bd62be04ea"
+kernel_sha256 = "3bf6271923f0eeddd28e69478246377124eb96d74765f04047653231cd3922da"
+project_sha256 = "12b9a98d9e7cea771ca16c7ba0ffdbcd0adc57e4e096b4d6ce11ba6171cd582f"
+generator_sha256 = "628388b4da2b7d195cba002981f94bead3c1a143aec6b2480329e6f4d48cce93"
