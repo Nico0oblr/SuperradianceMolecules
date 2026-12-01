@@ -21,7 +21,9 @@ data: \
 	$(PLOT_DATA)/spont_sharpening_data.jld2 \
 	$(PLOT_DATA)/spont_collapse_data.jld2 \
 	$(PLOT_DATA)/times_spont_meanfield.jld2 \
-	$(PLOT_DATA)/spont_phase_diagram_8.jld2
+	$(PLOT_DATA)/spont_phase_diagram_8.jld2 \
+	$(PLOT_DATA)/exponent_cuts_data.jld2 \
+	$(PLOT_DATA)/critical_scaling_data.jld2
 
 # -----------------------------
 # Directory creation
@@ -64,4 +66,10 @@ $(PLOT_DATA)/times_spont_meanfield.jld2: $(CODE)/generate_times_spont_meanfield.
 	$(JULIA) $<
 
 $(PLOT_DATA)/spont_phase_diagram_8.jld2: $(CODE)/generate_spont_phase_diagram_data.jl $(GEN_COMMON) | $(PLOT_DATA)
+	$(JULIA) $<
+
+$(PLOT_DATA)/exponent_cuts_data.jld2: $(CODE)/generate_exponent_cuts_data.jl $(CODE)/PeakStatistics.jl $(PLOT_DATA)/beta_mc_scan_data.jld2 $(GEN_COMMON) | $(PLOT_DATA)
+	$(JULIA) $<
+
+$(PLOT_DATA)/critical_scaling_data.jld2: $(CODE)/generate_critical_scaling_data.jl $(CODE)/PeakStatistics.jl $(GEN_COMMON) | $(PLOT_DATA)
 	$(JULIA) $<

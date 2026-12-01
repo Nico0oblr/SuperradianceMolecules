@@ -1,9 +1,12 @@
 using PyPlot
 using JLD2
 using LsqFit
+using Statistics
+using Printf
 
 include(joinpath(@__DIR__, "PlotSetup.jl"))
 include(joinpath(@__DIR__, "style.jl"))
+include(joinpath(@__DIR__, "AnalyticResults.jl"))
 
 # -----------------------------------------------------------------------------
 # Appendix dephasing panels
@@ -858,4 +861,233 @@ function plot_spont_peak_times!(ax, data_coll, data_mf;
     ax.yaxis.set_minor_locator(mticker.NullLocator())
 
     return ax
+end
+
+# -----------------------------------------------------------------------------
+# Exponents from stochastic simulations
+# -----------------------------------------------------------------------------
+
+"""
+    naive_powerlaw_fit(data, x; rtol = 1e-2)
+
+For every trace `data[i, j, :]`, assume
+
+    data[i, j, k] ≈ A[i, j] * x[k]^β[i, j]
+
+If the first and last values agree within relative tolerance `rtol`, set
+`β[i, j] = 0` and use their average as `A[i, j]`.
+
+Otherwise infer the exponent and prefactor solely from the first and last
+points.
+"""
+function naive_powerlaw_fit(data::AbstractArray{<:Real,3}, x::AbstractVector{<:Real}; rtol = 1e-2)
+    a, b, c = size(data)
+    length(x) == c || throw(DimensionMismatch("length(x) must equal size(data, 3)"))
+    x[1] > 0 && x[end] > 0 || error("x[1] and x[end] must be positive")
+
+    A = fill(NaN, a, b)
+    β = fill(NaN, a, b)
+
+    @inbounds for j in 1:b, i in 1:a
+        y1 = Float64(data[i, j, 1])
+        y2 = Float64(data[i, j, end])
+
+        if !isfinite(y1) || !isfinite(y2) || y1 <= 0 || y2 <= 0
+            continue
+        end
+
+        # Treat nearly unchanged traces as constant.
+        if abs(y2 - y1) ≤ rtol * max(abs(y1), abs(y2))
+            β[i, j] = 0.0
+            A[i, j] = 0.5 * (y1 + y2)
+        else
+            β[i, j] = log(y2 / y1) / log(x[end] / x[1])
+            A[i, j] = y1 / x[1]^β[i, j]
+        end
+    end
+
+    return A, β
+end
+
+exponent(N1, N2, I1, I2) = log(I2 / I1) / log(N2 / N1)
+
+# 95% interval of the exponent from bootstrap peaks at the two sizes.
+function exponent_interval(N1, N2, I1_boot, I2_boot)
+    β = exponent.(N1, N2, I1_boot, I2_boot)
+    return quantile(β, 0.025), quantile(β, 0.975)
+end
+
+function analytic_beta(g_xi, gbar_gamma)
+    g_xi >= 1 && return 1.0
+    gbar_gamma == 0 && return 2.0
+    return clamp(1 + analytic_spont_boundary(g_xi) / gbar_gamma, 1.0, 2.0)
+end
+
+"""
+    plot_exponent_cut!(ax_tau, ax_gillespie, c, scan, cuts)
+
+Cut `c` of exponent_cuts_data.jld2. `ax_tau` shows the tau-leaping exponents of
+beta_mc_scan_data.jld2 at the same parameter points, `ax_gillespie` the exact
+Gillespie exponents between the smallest and the largest size with 95%
+bootstrap intervals. Both show the finite-size mean field over the same sizes
+and the analytical exponent.
+"""
+function plot_exponent_cut!(ax_tau, ax_gillespie, c, scan, cuts)
+    points = findall(==(c), cuts["cut"])
+    g_xi = cuts["g_xi"][points]
+    gbar_gamma = cuts["gbar_gamma"][points]
+
+    fixed_g_xi = c <= 2
+    x = fixed_g_xi ? gbar_gamma : g_xi
+    x_dense = range(0.0, fixed_g_xi ? 0.5 : 1.1, length = 1001)
+
+    if fixed_g_xi
+        β_analytic = analytic_beta.(g_xi[1], x_dense)
+        x_boundary = analytic_spont_boundary(g_xi[1])
+        title = @sprintf("\$g_\\xi=%.4g\$", g_xi[1])
+        xlabel = L"\bar g_\gamma"
+    else
+        β_analytic = analytic_beta.(x_dense, gbar_gamma[1])
+        x_boundary = x_dense[argmin(abs.(analytic_spont_boundary.(x_dense) .- gbar_gamma[1]))]
+        title = @sprintf("\$\\bar g_\\gamma=%.4g\$", gbar_gamma[1])
+        xlabel = L"g_\xi"
+    end
+
+    # Tau-leaping scan and mean field at the two scan sizes, as in the phase diagram.
+    Ns_scan = cuts["Ns_scan"]
+    i_xi = [findfirst(==(g), scan["g_xis"]) for g in g_xi]
+    i_gamma = [findfirst(==(g), scan["gbars_gamma"]) for g in gbar_gamma]
+    k_scan = [findfirst(==(N), scan["Ns"]) for N in Ns_scan]
+
+    ifrak_tau = [scan["mc_peak_ifrak"][i_xi[p], i_gamma[p], k] for p in eachindex(points), k in k_scan]
+    ifrak_mf = cuts["mf_peak_intens_scan"][points, :] ./ (Float64.(Ns_scan') .^ 2)
+
+    _, β_tau = naive_powerlaw_fit(reshape(ifrak_tau, :, 1, 2), Ns_scan)
+    _, β_mf_scan = naive_powerlaw_fit(reshape(ifrak_mf, :, 1, 2), Ns_scan)
+
+    # Exact Gillespie and mean field between the smallest and the largest size.
+    Ns = cuts["Ns"]
+    I_mc = cuts["mc_peak_intens"][points, :]
+    I_boot = cuts["mc_peak_intens_boot"][points, :, :]
+    I_mf = cuts["mf_peak_intens"][points, :]
+
+    β_mc = exponent.(Ns[1], Ns[end], I_mc[:, 1], I_mc[:, end])
+    β_mf = exponent.(Ns[1], Ns[end], I_mf[:, 1], I_mf[:, end])
+    intervals = [exponent_interval(Ns[1], Ns[end], I_boot[p, 1, :], I_boot[p, end, :]) for p in eachindex(points)]
+    β_low = first.(intervals)
+    β_high = last.(intervals)
+
+    for ax in (ax_tau, ax_gillespie)
+        ax.plot(x_dense, β_analytic; color = "0.2", linestyle = "--", linewidth = 1.2, label = "Analytical")
+        ax.axvline(x_boundary; color = "0.7", linestyle = ":", linewidth = 0.8)
+        ax.set_xlim(0, last(x_dense))
+        ax.set_ylim(0.97, 2.05)
+        ax.set_title(title)
+    end
+
+    ax_tau.plot(x, vec(β_mf_scan) .+ 2; color = "tab:blue", linewidth = 1.5, label = "Finite-size mean field")
+    ax_tau.plot(x, vec(β_tau) .+ 2; linestyle = "none", marker = "o", color = "tab:orange",
+        markerfacecolor = "white", markersize = 3, label = "Tau-leaping")
+
+    ax_gillespie.plot(x, β_mf; color = "tab:blue", linewidth = 1.5, label = "Finite-size mean field")
+    ax_gillespie.errorbar(x, β_mc; yerr = [β_mc .- β_low, β_high .- β_mc], fmt = "s", color = "tab:green",
+        markerfacecolor = "white", markersize = 3, elinewidth = 0.6, label = "Exact Gillespie")
+    ax_gillespie.set_xlabel(xlabel)
+
+    return ax_tau, ax_gillespie
+end
+
+"""
+    plot_critical_scaling(data)
+
+Peak-intensity exponents between sizes that differ by a factor of four, from
+critical_scaling_data.jld2. Top row: fully collective critical line. Bottom
+row: pure-dephasing endpoint and boundary to the independent-emitter regime.
+"""
+function plot_critical_scaling(data)
+    matplotlib.rcdefaults()
+    merge!(PyPlot.PyDict(matplotlib."rcParams"), Dict(
+        "text.usetex" => true, "font.family" => "serif", "font.serif" => ["Computer Modern Roman"],
+        "text.latex.preamble" => "\\usepackage{amsmath}", "font.size" => 8, "axes.labelsize" => 8,
+        "axes.linewidth" => 0.55, "legend.frameon" => false,
+        "xtick.direction" => "out", "ytick.direction" => "out",
+        "xtick.major.size" => 2.2, "ytick.major.size" => 2.2,
+        "xtick.major.width" => 0.48, "ytick.major.width" => 0.48,
+        "xtick.major.pad" => 1.6, "ytick.major.pad" => 1.6,
+        "xtick.labelsize" => 7, "ytick.labelsize" => 7,
+        "axes.labelpad" => 1.3, "axes.unicode_minus" => false, "axes.formatter.use_mathtext" => true,
+    ))
+
+    gillespie_style = (color = "#00865e", marker = "s", markersize = 3.45)
+    tau_style = (color = "#ff7f0e", marker = "o", markersize = 2.45)
+    mf_style = (color = "#1f77b4", linewidth = 1.15, zorder = 5)
+    law_style = (color = "#303030", linewidth = 1.05, linestyle = (0, (3, 2)))
+
+    # Exponents with their 95% intervals against the larger size of each pair.
+    function draw_points!(ax, Ns, I_peak, I_boot, style)
+        pairs = [k for k in 2:length(Ns) if isfinite(I_peak[k - 1]) && isfinite(I_peak[k])]
+        β = [exponent(Ns[k - 1], Ns[k], I_peak[k - 1], I_peak[k]) for k in pairs]
+        intervals = [exponent_interval(Ns[k - 1], Ns[k], I_boot[k - 1, :], I_boot[k, :]) for k in pairs]
+        low, high = first.(intervals), last.(intervals)
+
+        ax.errorbar(Ns[pairs], (low .+ high) ./ 2; yerr = (high .- low) ./ 2, fmt = "none", ecolor = style.color,
+            elinewidth = 0.57, capsize = 1.15, capthick = 0.55, zorder = 3)
+        ax.plot(Ns[pairs], β; linestyle = "none", marker = style.marker, markersize = style.markersize,
+            markeredgecolor = style.color, markerfacecolor = "white", markeredgewidth = 0.7, zorder = 4)
+    end
+
+    legend_marker(style) = matplotlib.lines.Line2D([], []; linestyle = "", marker = style.marker,
+        markersize = style.markersize, markeredgecolor = style.color, markerfacecolor = "white", markeredgewidth = 0.7)
+
+    # Figure size and panel geometry in points.
+    width, height, side = 508.095, 301.0, 109.0
+    fig = figure(figsize = (width / 72, height / 72))
+
+    for (k, d) in enumerate(data)
+        top = k <= 3
+        column = (k - 1) % 3
+        ax = fig.add_axes(((52 + 155 * column) / width, (top ? 173 : 38) / height, side / width, side / height))
+
+        Ns = d.Ns
+        β_mf = [exponent(Ns[j - 1], Ns[j], d.mf_peak_intens[j - 1], d.mf_peak_intens[j]) for j in 2:length(Ns)]
+        β_law = [exponent(Ns[j - 1], Ns[j], d.scaling_law[j - 1], d.scaling_law[j]) for j in 2:length(Ns)]
+
+        ax.plot(Ns[2:end], β_mf; mf_style...)
+        ax.plot(Ns[2:end], β_law; law_style...)
+        draw_points!(ax, Ns, d.gillespie_peak_intens, d.gillespie_peak_intens_boot, gillespie_style)
+        draw_points!(ax, Ns, d.tau_peak_intens, d.tau_peak_intens_boot, tau_style)
+
+        ax.set_xscale("log")
+        ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+        if top
+            ax.set_xlim(1.65e5, 2.25e7)
+            ax.set_ylim(1.853, 2.007)
+            ax.set_yticks([1.88, 1.92, 1.96, 2.0])
+            ax.set_xticks([1e6, 1e7])
+            ax.set_title(@sprintf("\$g_\\xi=%g\$", d.g_xi); fontsize = 8, pad = 5)
+        else
+            ax.set_xlim(680, 2.6e7)
+            ax.set_xticks([1e3, 1e5, 1e7])
+            if k > 4
+                ax.set_ylim(0.972, 1.30)
+                ax.set_yticks([1.0, 1.1, 1.2, 1.3])
+            else
+                ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(nbins = 4))
+            end
+            ax.set_xlabel(L"$N$")
+            ax.set_title(@sprintf("\$\\bar g_\\gamma=%g\$", d.gbar_gamma); fontsize = 8, pad = 5)
+        end
+        column == 0 && ax.set_ylabel(L"$\beta$"; labelpad = 1.8)
+        ax.annotate("($("abcdef"[k]))"; xy = (0, 1), xycoords = "axes fraction", xytext = (-14, 7),
+            textcoords = "offset points", va = "bottom", ha = "left", fontsize = 8, clip_on = false)
+    end
+
+    fig.legend(
+        [legend_marker(gillespie_style), legend_marker(tau_style),
+         matplotlib.lines.Line2D([], []; mf_style...), matplotlib.lines.Line2D([], []; law_style...)],
+        ["Gillespie", "Tau-leaping", "Mean field", "Leading law"];
+        loc = "lower center", bbox_to_anchor = (0.5, 0.003), ncol = 4, handlelength = 1.9,
+        handletextpad = 0.5, columnspacing = 1.45, borderaxespad = 0, fontsize = 8)
+
+    return fig
 end

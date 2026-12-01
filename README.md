@@ -15,6 +15,8 @@ and adjusted in Inkscape.
 ```text
 code/
   MonteCarloMF.jl             Core Monte Carlo and mean-field routines
+  PeakStatistics.jl           Ensemble peaks with bootstrap resamples and
+                              finite-size mean field, built on MonteCarloMF.jl
   AnalyticResults.jl          Shared analytical phase-boundary expression
   PlotSetup.jl                Matplotlib and LaTeX plotting configuration
   style.jl                    Shared colors, legends, and labels
@@ -28,16 +30,7 @@ code/
 
 plot_data/                    Generated JLD2 datasets
 data/                         Generated PDF source plots and panels
-validation/                   Simulation checks of the exponent and of the
-                              scaling at criticality (see validation/README.md)
 ```
-
-The folder `validation/` is self-contained. It holds the exact Gillespie and
-tau-leaping exponents compared with finite-size mean field, and the simulations
-on the phase boundaries, with their own Julia environments and plotting
-scripts. These are the data behind the lower two rows of the
-exponent-comparison figure and the figure on scaling at criticality in the
-Supplemental Material.
 
 ## Requirements
 
@@ -109,6 +102,8 @@ The complete retained data set is:
 | `spont_collapse_data.jld2` | `generate_spont_collapse_data.jl` | Spontaneous-emission finite-size collapse |
 | `times_spont_meanfield.jld2` | `generate_times_spont_meanfield.jl` | Spontaneous-emission peak times |
 | `spont_phase_diagram_8.jld2` | `generate_spont_phase_diagram_data.jl` | Main-text Figure 3 phase diagram |
+| `exponent_cuts_data.jld2` | `generate_exponent_cuts_data.jl` | Exact Gillespie and finite-size mean-field exponents on four cuts through the phase diagram |
+| `critical_scaling_data.jld2` | `generate_critical_scaling_data.jl` | Exact Gillespie, tau-leaping and finite-size mean-field peaks on the phase boundaries |
 
 All files are written to `plot_data/` by default.
 
@@ -122,7 +117,7 @@ in order.
 | `fig1_mean_field.ipynb` | `data/fig1a.pdf`, `data/fig1b.pdf`, `data/figS1d.pdf`, `data/figS2a.pdf` | Source panels for Figure 1 and related supplementary figures |
 | `fig2_mean_field.ipynb` | `data/fig2.pdf` | Source plot for main-text Figure 2, including its insets |
 | `fig3_mean_field.ipynb` | `data/fig3.pdf` | Source plot for main-text Figure 3 |
-| `AppFigs.ipynb` | `data/figS1.pdf`, `data/figS2b.pdf`, `data/figS3.pdf`, `data/figS4.pdf` | Supplementary plots and panels |
+| `AppFigs.ipynb` | `data/figS1.pdf`, `data/figS1_cuts.pdf`, `data/figS2b.pdf`, `data/figS3.pdf`, `data/figS4.pdf`, `data/critical_scaling.pdf` | Supplementary plots and panels |
 
 These PDFs reproduce the plots generated in Julia. For the submitted paper,
 the exported plots were imported into Inkscape for final panel assembly,
@@ -130,8 +125,8 @@ lettering, alignment, and layout. Consequently, the paper-ready composite
 figures are not necessarily byte-for-byte outputs of a single notebook cell.
 
 `AppFigs.ipynb` imports its shared appendix-panel methods from
-`plot_appendix.jl`; its beta-specific analysis and plotting methods are
-currently defined in the notebook.
+`plot_appendix.jl`; the phase-diagram panels of the exponent comparison are
+drawn in the notebook.
 
 ## Reproducibility notes
 
@@ -142,5 +137,8 @@ currently defined in the notebook.
   `JULIA_NUM_THREADS` explicitly when recording computational details.
 - Generator defaults reproduce the retained production scans and can require
   substantial CPU time.
+- `exponent_cuts_data.jld2` and `critical_scaling_data.jld2` were generated with
+  Julia 1.13 on six threads. Every parameter point there uses its own seeded
+  random-number generator, so the results do not depend on the thread count.
 - Relative input and output paths assume that scripts and notebooks are run
   from the `code/` directory, or through `make -C code`.
